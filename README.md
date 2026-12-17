@@ -11,9 +11,28 @@ A puzzle by [@suzakus](https://x.com/suzakus/status/2132791911362764945) for peo
 - The submission file, the metric and the starter code are modeled on Kaggle's [Santa 2025](https://www.kaggle.com/competitions/santa-2025)
 - The same puzzle with A to Z: [Alphabet Packing](https://github.com/ponyo877/alphabet-packing)
 
-## Solve it with a program
+## Make a layout code on your machine
 
-Everything is in [`site/kit`](site/kit):
+```console
+$ curl -O "https://hiragana-packing.ponyo877.com/kit/{metric.py,starter.py,shapes.png}"
+$ python3 starter.py                       # a simple solver, writes submission.csv
+submission.csv: 353 px, 43.31% full
+$ python3 metric.py submission.csv         # checks it and prints its layout code
+VALID
+score: 353 px
+fill : 43.31%
+code : HP1...
+```
+
+**Paste the line that starts with `HP1` on the page**, or drop the CSV file there. Python 3.8 or later is all you need.
+
+Then write your own solver. It can
+
+- write a CSV file with the header `id,x,y,deg` and one row per letter, and let `metric.py` turn it into a code
+- call `metric.write_code([("あ", x, y, deg), ...])` in Python
+- build the code itself in any language. [RULES.md](RULES.md#layout-code) has the format
+
+Add `--png layout.png` to `metric.py` to draw the layout. The files are in [`site/kit`](site/kit):
 
 | | |
 | --- | --- |
@@ -21,19 +40,6 @@ Everything is in [`site/kit`](site/kit):
 | [`metric.py`](site/kit/metric.py) | Scores a submission. Plain Python 3.8 or later, works offline |
 | [`starter.py`](site/kit/starter.py) | A simple greedy solver to begin with |
 | [`sample_submission.csv`](site/kit/sample_submission.csv) | Its result, 353 px |
-
-```console
-$ git clone https://github.com/ponyo877/hiragana-packing && cd hiragana-packing/site/kit
-$ python3 starter.py submission.csv
-submission.csv: 353 px, 43.31% full
-$ python3 metric.py submission.csv --png layout.png
-VALID
-score: 353 px
-fill : 43.31%
-code : HP1...
-```
-
-A submission is a CSV file with the header `id,x,y,deg` and one row per letter. Drop it on the page, or paste the code that `metric.py` prints.
 
 A layout that is valid with your own rendering of the font may overlap here, because other renderers move some pixels. Use `shapes.png` from the start.
 

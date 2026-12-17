@@ -504,7 +504,13 @@ addEventListener("drop", async e => {
 addEventListener("hashchange", () => { if (location.hash.length > 1) load(location.hash); });
 new ResizeObserver(paint).observe(canvas);
 
-$("help").onclick = () => $("about").showModal();
+$("help").onclick = () => { $("about").showModal(); $("about").scrollTop = 0; };
+$("format").onclick = () => { $("about").showModal(); $("byProgram").scrollIntoView(); };
+$("copy").onclick = async () => {
+  await navigator.clipboard.writeText($("commands").textContent.replace(/ #.*/g, "") + "\n");
+  $("copy").textContent = "コピーしました";
+  setTimeout(() => { $("copy").textContent = "コピー"; }, 2000);
+};
 $("aboutClose").onclick = () => $("about").close();
 $("about").onclick = e => { if (e.target === $("about")) $("about").close(); };
 
