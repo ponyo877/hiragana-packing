@@ -28,6 +28,7 @@ a { color: inherit; text-underline-offset: .15em; }
 main {
   display: grid;
   grid-template-columns: minmax(0, min(62vw, 100vh - 6.5rem)) minmax(19rem, 25rem);
+  grid-template-rows: auto 1fr;
   gap: 2rem 3rem;
   justify-content: center;
   padding: 1.5rem;
@@ -105,7 +106,25 @@ button.text { border: 0; background: none; padding: 0; text-decoration: underlin
 #problem { grid-column: 1 / -1; color: var(--bad); font-weight: 600; }
 #problem:empty { display: none; }
 
-.ranking { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2rem 4rem; padding-top: 1rem; }
+/* how to make a code on your own machine */
+.local { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: .5rem 1rem; margin-top: 1.5rem; }
+.local pre {
+  grid-column: 1 / -1;
+  padding: .8rem .9rem;
+  border-radius: 8px;
+  background: var(--mat);
+  color: #fff;
+  font: 600 .8125rem/1.6 ui-monospace, Menlo, Consolas, Noto, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.local code, .local samp { font: inherit; }
+.local i, .local samp { font-style: normal; color: #a9b9da; }
+.local samp b { color: #ffd23f; }
+.local p { grid-column: 1 / -1; color: var(--soft); }
+
+.panel { grid-column: 2; grid-row: 1 / span 2; }
+.ranking { min-width: 0; display: flex; flex-wrap: wrap; gap: 2rem 4rem; padding-top: 1rem; }
 #ranking td:nth-child(3), #past td:nth-child(2) { overflow-wrap: anywhere; }
 .ranking p { margin-top: .35rem; color: var(--soft); }
 table { margin-top: .75rem; border-collapse: collapse; font-feature-settings: "tnum"; }
@@ -135,14 +154,16 @@ code { font: 600 .95em ui-monospace, Menlo, monospace; }
 footer a { margin-right: .75rem; }
 footer { grid-column: 1 / -1; padding: 0 0 2rem; color: var(--soft); font-size: .9375rem; }
 
+@media (max-width: 1150px) { .wide { display: none; } }
 @media (max-width: 860px) {
-  main { grid-template-columns: minmax(0, 1fr); gap: 1rem; padding: .75rem; }
-  .panel { padding: 0 .25rem; }
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; gap: 1rem; padding: .75rem; }
+  .panel { grid-column: auto; grid-row: auto; padding: 0 .25rem; }
   .tools { gap: .35rem; }
   .tools button { padding: .45rem .7rem; }
   .tools button.round { flex: none; padding: .45rem 0; }
   #pickedName { min-width: 3.6rem; }
-  .wide { display: none; }
+  .local { column-gap: .5rem; }
+  .local h2 { font-size: 1.1rem; }
   .ranking { padding: .5rem .25rem 0; }
   th, td { padding-right: .8rem; }
   td canvas { width: 2.75rem; height: 2.75rem; }

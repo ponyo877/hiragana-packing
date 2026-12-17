@@ -59,11 +59,25 @@
     <p id="said" role="status"></p>
 
     <div class="code">
-      <label for="code">配置</label>
+      <label for="code">配置コード</label>
       <span><button id="open" class="text">CSVを開く</button> <button id="csv" class="text" disabled>CSVを保存</button></span>
-      <textarea id="code" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="CSV 配置コード リンクのどれかを貼り付け"></textarea>
+      <textarea id="code" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="CSV 配置コード リンクのどれかを貼り付け"></textarea>
       <p id="problem" role="alert"></p>
       <input id="file" type="file" accept=".csv,text/csv,text/plain" hidden>
+    </div>
+
+    <div class="local">
+      <h2>手元で配置コードを作る</h2>
+      <span><button id="copy" class="text">コピー</button> <button id="format" class="text">CSVの書き方</button></span>
+      <pre><code id="commands">curl -O "https://hiragana-packing.ponyo877.com<wbr>/kit/{metric.py,starter.py,shapes.png}"
+python3 starter.py <i># CSVを作る</i>
+python3 metric.py submission.csv <i># コードを出す</i></code>
+
+<samp>VALID
+score: 353 px
+fill : 43.31%
+<b>code : HP1TsHgiIdIS…</b></samp></pre>
+      <p>HP1… を上の欄に貼り付け Python 3 だけで動く</p>
     </div>
   </section>
 
@@ -104,11 +118,13 @@
     <li>字をタップして選び もう一度さわって動かす 重ねて離すと 触れる所まで押し出す</li>
     <li>回転は &#8634; と &#8635; 長押しで回し続ける</li>
   </ul>
-  <h2>プログラムで解く</h2>
+  <h2 id="byProgram">プログラムで解く</h2>
   <ul>
-    <li>提出はCSV 1行目は <code>id,x,y,deg</code> 2行目からは1字に1行（<a href="kit/sample_submission.csv" download>見本</a>）</li>
+    <li>解はCSVに書く 1行目は <code>id,x,y,deg</code> 2行目からは1字に1行（<a href="kit/sample_submission.csv" download>見本</a>）</li>
     <li><code>id</code> は字 <code>x</code> と <code>y</code> は回したあとの字の左端と上端 yは下向き <code>deg</code> は反時計回り</li>
-    <li>ここの判定は <a href="kit/metric.py" download>metric.py</a> と同じ 手元でも採点できる</li>
+    <li><code>python3 metric.py 解.csv</code> で 判定と点数と配置コードが出る 判定はこのページと同じ</li>
+    <li>Pythonの中からは <code>metric.write_code([("あ", x, y, deg), …])</code></li>
+    <li>ほかの言語なら <code>HP1</code> のあとに あ〜んの順で1字5文字 <code>deg×2^20 + x×2^10 + y</code> をbase64urlで（<a href="https://github.com/ponyo877/hiragana-packing/blob/main/RULES.md#layout-code">詳しく</a>）</li>
   </ul>
   <div class="share"><button id="aboutClose" class="main">閉じる</button></div>
 </dialog>
