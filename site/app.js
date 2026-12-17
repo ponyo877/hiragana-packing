@@ -1,5 +1,6 @@
 import * as P from "./packing.js";
-import { CLASH, MAT, PAPER, colorize } from "./picture.js";
+import { CLASH, MAT, PAPER, colorize, runs } from "./picture.js";
+import { nearest, reach } from "./moves.js";
 
 const MARGIN = 14; // px of mat around the square
 const INK = "#14213d", FONT = 'Noto, "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif';
@@ -13,7 +14,7 @@ let shapes;
 let api = false, ranking = [], past = [];   // filled by the server; without one, the page still checks layouts
 let layout = [], colors = {}, result = null, code = null;
 let view = { x: 0, y: 0, size: 200 };
-let picked = null, drag = null, undo = [], playing = 0;
+let picked = null, held = null, undo = [], playing = 0; // picked is a place in layout
 
 // ---- words ----
 
@@ -31,6 +32,7 @@ const WORDS = {
   taken: "同じ配置がもう順位表にあります",
   rules: "規則に合わない配置です",
   busy: "回数が多すぎます 1分待ってください",
+  turn: "ここでは回せません 外に出してから回してください",
   server: "サーバーでエラーが起きました もう一度試してください",
 };
 const words = (id, detail) => (WORDS[id] ?? WORDS.server) + (detail ? `（${detail}）` : "");
@@ -73,7 +75,9 @@ function outline(m) {
   return path;
 }
 
-function draw(g, px, list, v, { square = true, picked: on = null, clash = [] } = {}) {
+// square: "valid" draws the square and its size. "held", while a letter is on its way, leaves out the size.
+// "broken" never shows a size, so a picture of a layout that breaks the rules cannot pass for a result.
+function draw(g, px, list, v, { square = null, picked: on = null } = {}) {
   const s = px / v.size, at = k => Math.round(k * s), thin = Math.max(1, Math.round(px / 900));
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.fillStyle = MAT;
@@ -95,18 +99,20 @@ function draw(g, px, list, v, { square = true, picked: on = null, clash = [] } =
     g.fillStyle = PAPER[colors[p.ch] ?? 0];
     g.fill(outline(shapes(p.ch, p.deg)));
   }
-  g.setTransform(s, 0, 0, s, -v.x * s, -v.y * s);
-  g.fillStyle = CLASH;
-  for (const [one, two] of clash) {
-    const p = list.find(q => q.ch === one), q = list.find(q => q.ch === two);
-    const m = shapes(p.ch, p.deg), n = shapes(q.ch, q.deg);
-    for (let y = Math.max(p.y, q.y); y < Math.min(p.y + m.h, q.y + n.h); y++) {
-      for (let x = Math.max(p.x, q.x); x < Math.min(p.x + m.w, q.x + n.w); x++) {
-        if (m.ink[(y - p.y) * m.w + x - p.x] && n.ink[(y - q.y) * n.w + x - q.x]) g.fillRect(x - .25, y - .25, 1.5, 1.5);
+  if (square && square !== "valid") { // red wherever two letters share a pixel
+    g.setTransform(s, 0, 0, s, ox * s, oy * s);
+    g.fillStyle = CLASH;
+    const ink = new Uint8Array(b.w * b.h);
+    for (const p of list) runs(shapes(p.ch, p.deg), (y, from, to) => {
+      const row = p.y - b.y0 + y, left = p.x - b.x0;
+      for (let x = left + from, start = -1; x <= left + to; x++) {
+        const twice = x < left + to && ink[row * b.w + x]++ > 0;
+        if (twice && start < 0) start = x;
+        if (!twice && start >= 0) { g.fillRect(start - .25, row - .25, x - start + .5, 1.5); start = -1; }
       }
-    }
+    });
   }
-  const top = list.find(p => p.ch === on);
+  const top = list[on];
   if (top) {
     put(top);
     g.strokeStyle = INK;
@@ -117,15 +123,16 @@ function draw(g, px, list, v, { square = true, picked: on = null, clash = [] } =
   g.setTransform(1, 0, 0, 1, 0, 0);
 
   if (square) {
-    const w = thin * 2;
-    g.strokeStyle = "#fff";
+    const w = thin * 2, broken = square === "broken";
+    g.strokeStyle = g.fillStyle = broken ? "#ff8f85" : "#fff";
     g.lineWidth = w;
+    if (broken) g.setLineDash([w * 5, w * 4]);
     g.strokeRect(at(ox) - w / 2, at(oy) - w / 2, at(ox + L) - at(ox) + w, at(oy + L) - at(oy) + w);
-    g.fillStyle = "#fff";
+    g.setLineDash([]);
     g.font = `700 ${Math.round(MARGIN * .5 * s)}px ${FONT}`;
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.fillText(size(L), at(ox + L / 2), at(oy + L + MARGIN / 2));
+    if (square !== "held") g.fillText(broken ? "規則に合っていません" : size(L), at(ox + L / 2), at(oy + L + MARGIN / 2));
   }
 }
 
@@ -133,23 +140,23 @@ function paint() {
   const px = Math.round(canvas.clientWidth * devicePixelRatio);
   if (!px || !layout.length) return;
   if (canvas.width !== px) canvas.width = canvas.height = px;
-  draw(ctx, px, layout, view, { picked, clash: result.overlaps });
+  draw(ctx, px, layout, view, { picked, square: result.valid ? "valid" : held ? "held" : "broken" });
 }
 
 // ---- state ----
 
-function set(next, { keepView = false, remember = true, fresh = false, animate = false } = {}) {
+function set(next, { keepView = false, remember = true, fresh = false, animate = false, typed = false } = {}) {
+  playing++; // stops the letters that are flying in
   if (remember && layout.length) undo.push(layout);
   layout = next;
   result = P.check(layout, shapes);
   code = result.missing.length || result.repeated.length ? null : P.encode(layout);
   if (fresh) { colors = colorize(layout, shapes); picked = null; }
   if (!keepView) view = frame(layout);
-  if (code) {
-    $("code").value = code;
-    clearTimeout(set.address); // browsers limit how often the address may change
-    set.address = setTimeout(() => { if (code) history.replaceState(null, "", url()); }, 250);
-  }
+  // The box and the address always belong to the layout on the board.
+  if (code || !typed) $("code").value = code ?? P.toCSV(layout);
+  clearTimeout(set.address); // browsers limit how often the address may change
+  set.address = setTimeout(() => history.replaceState(null, "", code ? url() : api ? "/" : location.pathname), 250);
   $("problem").textContent = "";
   report();
   if (animate && !still.matches) assemble(); else paint();
@@ -157,8 +164,12 @@ function set(next, { keepView = false, remember = true, fresh = false, animate =
 
 function report() {
   const { score, missing, repeated, overlaps, valid, fill } = result;
-  $("score").textContent = score;
+  $("score").textContent = score ?? "–";
   $("score").parentElement.classList.toggle("off", !valid);
+  const p = layout[picked];
+  $("picked").hidden = !p;
+  if (p) $("pickedName").textContent = `${p.ch}  ${p.deg}°`;
+  if (held) return; // the rest waits until the letter is let go
   const best = ranking[0], mine = ranking.find(r => r.code === code);
   const gap = best ? score - best.score : 0;
   $("standing").textContent = !valid ? "まだ規則に合っていません" : `充填率 ${fill.toFixed(2)}%　` + (
@@ -183,9 +194,6 @@ function report() {
   $("enter").hidden = !api;
   $("post").classList.toggle("main", !api);
   $("enter").disabled = !ready || !!mine;
-  const p = layout.find(q => q.ch === picked);
-  $("picked").hidden = !p;
-  if (p) $("pickedName").textContent = `${p.ch}  ${p.deg}°`;
 }
 
 // The letters start in rows and fly into place.
@@ -205,7 +213,7 @@ function assemble() {
       return { ch: p.ch, deg, x: sx + (p.x + n.w / 2 - sx) * e - r.w / 2, y: sy + (p.y + n.h / 2 - sy) * e - r.h / 2 };
     });
     const px = canvas.width = canvas.height = Math.round(canvas.clientWidth * devicePixelRatio);
-    draw(ctx, px, list, view, { square: false });
+    draw(ctx, px, list, view);
     requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
@@ -219,19 +227,21 @@ function rowsLayout() {
   });
 }
 
-function load(text) {
+function load(text, typed = false) {
+  release();
   try {
     const next = P.parse(text);
     if (!next.length) throw new P.LayoutError("header");
     const b = P.bounds(next, shapes);
     if (Math.max(b.w, b.h) > 3000) throw new P.LayoutError("wide");
-    set(next, { fresh: true, animate: true });
+    set(next, { fresh: true, animate: true, typed });
     return true;
   } catch (e) {
     if (!(e instanceof P.LayoutError)) throw e;
     $("problem").textContent = words(e.id, e.detail);
     if (layout.length) {
       $("standing").textContent = "絵は前の配置のままです";
+      $("score").textContent = "–";
       $("score").parentElement.classList.add("off");
       for (const id of ["post", "enter", "link", "image", "csv"]) $(id).disabled = true;
     }
@@ -241,67 +251,75 @@ function load(text) {
 
 // ---- moving letters by hand ----
 
-const place = (ch, change) => layout.map(p => (p.ch === ch ? { ...p, ...change(p) } : p));
+// While a letter is held it may pass over others. When it is let go it slides to the nearest free place,
+// so moving letters by hand never leaves an overlap behind.
+// held: {i, kind, before}; kind is "drag", "turn" (a button or key is down) or "roll" (the wheel is turning)
+function hold(i, kind, more) {
+  release();
+  playing++;
+  held = { i, kind, before: layout, ...more };
+}
 
-function turn(ch, by, remember = true) {
-  set(place(ch, p => {
-    // turn about the middle of the letter, and remember it so that rounding does not add up
-    const deg = (p.deg + by + 360) % 360, from = shapes(ch, p.deg), to = shapes(ch, deg);
-    const c = turn.center?.ch === ch && turn.center.x === p.x && turn.center.y === p.y ? turn.center
-      : { cx: p.x + from.w / 2, cy: p.y + from.h / 2 };
-    const x = Math.round(c.cx - to.w / 2), y = Math.round(c.cy - to.h / 2);
-    turn.center = { ch, x, y, cx: c.cx, cy: c.cy };
-    return { deg, x, y };
-  }), { keepView: true, remember });
+function carry(change) {
+  layout = layout.map((p, k) => (k === held.i ? { ...p, ...change } : p));
+  result = P.check(layout, shapes);
+  report();
+  paint();
+}
+
+function release(cancel = false) {
+  if (!held) return;
+  const { i, kind, before, timer } = held, drag = kind === "drag";
+  clearTimeout(timer);
+  // A dropped letter always finds a place: at the latest, the one it came from. A turned one may not, and turns back.
+  const spot = cancel ? null : nearest(layout, i, shapes, drag ? Infinity : 16);
+  const after = spot ? layout.map((p, k) => (k === i ? { ...p, ...spot } : p)) : before;
+  if (spot && center?.i === i && center.x === layout[i].x && center.y === layout[i].y) Object.assign(center, spot);
+  const same = ["x", "y", "deg"].every(k => after[i][k] === before[i][k]);
+  held = null;
+  layout = before;
+  set(same ? before : after, { remember: !same, keepView: !drag || same });
+  if (!spot && !cancel) say(words("turn"));
+}
+
+// Turns the held letter about its middle. The middle is kept between turns, so that rounding and sliding do not add up.
+let center = null;
+function turn(by) {
+  const { i } = held, p = layout[i], deg = (p.deg + by + 360) % 360, from = shapes(p.ch, p.deg), to = shapes(p.ch, deg);
+  const kept = center?.i === i && ["x", "y", "deg"].every(k => center[k] === p[k]);
+  const { cx, cy } = kept ? center : { cx: p.x + from.w / 2, cy: p.y + from.h / 2 };
+  const x = Math.round(cx - to.w / 2), y = Math.round(cy - to.h / 2);
+  center = { i, deg, x, y, cx, cy };
+  carry({ deg, x, y });
 }
 
 // Holding a turn button, or Q or E, turns the letter one step and then slowly keeps turning it.
-let spin = null;
-function startTurn(ch, way) {
-  stopTurn();
-  if (!ch) return;
-  const me = spin = {};
-  turn(ch, way);
-  me.wait = setTimeout(() => {
+function startTurn(way) {
+  if (!layout[picked]) return;
+  hold(picked, "turn");
+  const me = held;
+  turn(way);
+  me.timer = setTimeout(() => {
     let last = performance.now(), owed = 0;
     requestAnimationFrame(function step(now) {
-      if (spin !== me || picked !== ch) return;
+      if (held !== me) return;
       owed += Math.min(100, Math.max(0, now - last)) * .02; // 20 degrees per second
       last = now;
       const by = Math.floor(owed);
       owed -= by;
-      if (by) turn(ch, way * by, false); // the whole hold is one step for Undo
+      if (by) turn(way * by);
       requestAnimationFrame(step);
     });
   }, 300);
 }
-function stopTurn() {
-  clearTimeout(spin?.wait);
-  spin = null;
-}
+const stopTurn = () => { if (held?.kind === "turn") release(); };
 
-// Is the letter clear of all others after moving by (x, y)?
-function clear(ch, x, y) {
-  const p = layout.find(q => q.ch === ch), moved = { ...p, x: p.x + x, y: p.y + y };
-  return layout.every(q => q.ch === ch || !P.overlap(moved, q, shapes));
-}
-
-// A letter dropped on others slides out, the shortest way, until it just touches them.
-const WAYS = [];
-for (let x = -16; x <= 16; x++) for (let y = -16; y <= 16; y++) if (x * x + y * y <= 256) WAYS.push([x, y]);
-WAYS.sort(([a, b], [c, d]) => a * a + b * b - c * c - d * d);
-function settle(ch) {
-  const [x, y] = WAYS.find(([x, y]) => clear(ch, x, y)) ?? [0, 0];
-  set(place(ch, p => ({ x: p.x + x, y: p.y + y })), { remember: false });
-}
-
-// The arrow keys push a letter until it touches another one.
-function push(ch, x, y, far) {
-  let k = far;
-  if (clear(ch, 0, 0)) for (k = 0; k < far && clear(ch, x * (k + 1), y * (k + 1)); k++);
-  else k = 1;
-  if (k === far && far > 1) return; // nothing in the way
-  if (k) set(place(ch, p => ({ x: p.x + x * k, y: p.y + y * k })), { keepView: true });
+// The arrow keys move a letter until it touches another one.
+function push(x, y, far) {
+  release();
+  const k = reach(layout, picked, x, y, far, shapes);
+  if (!k || k === far && far > 1) return; // blocked, or nothing in the way
+  set(layout.map((p, i) => (i === picked ? { ...p, x: p.x + x * k, y: p.y + y * k } : p)), { keepView: true });
 }
 
 function spotAt(e) {
@@ -309,76 +327,81 @@ function spotAt(e) {
   return [(e.clientX - r.left) * s, (e.clientY - r.top) * s];
 }
 
+// The place in layout of the letter under the pointer, or null.
+const NEAR = [];
+for (let x = -24; x <= 24; x++) for (let y = -24; y <= 24; y++) NEAR.push([x, y, Math.hypot(x, y)]);
+NEAR.sort((a, b) => a[2] - b[2]);
 function letterAt(e) {
-  if (!layout.length) return null;
-  const [x, y] = spotAt(e), px = Math.floor(view.x + x), py = Math.floor(view.y + y), all = [...layout].reverse(); // the last one drawn is on top
-  const reach = (e.pointerType === "touch" ? 14 : 5) * view.size / canvas.clientWidth; // close counts
-  for (const [dx, dy] of WAYS) {
-    if (dx * dx + dy * dy > reach * reach) break;
-    const on = all.find(p => {
+  const [x, y] = spotAt(e), px = Math.floor(view.x + x), py = Math.floor(view.y + y);
+  const close = (e.pointerType === "touch" ? 14 : 5) * view.size / canvas.clientWidth;
+  for (const [dx, dy, far] of NEAR) {
+    if (far > close) break;
+    const on = layout.findLastIndex(p => { // the last one drawn is on top
       const m = shapes(p.ch, p.deg), i = px + dx - p.x, j = py + dy - p.y;
       return i >= 0 && j >= 0 && i < m.w && j < m.h && m.ink[j * m.w + i];
     });
-    if (on) return on.ch;
+    if (on >= 0) return on;
   }
   return null;
 }
 
 canvas.addEventListener("pointerdown", e => {
-  if (e.button) return;
+  if (e.button || !e.isPrimary || !layout.length) return;
+  release();
   playing++;
-  const ch = letterAt(e), armed = e.pointerType !== "touch" || ch === picked;
-  picked = ch;
-  if (ch && armed) {
-    const p = layout.find(q => q.ch === ch);
-    drag = { ch, at: spotAt(e), x: p.x, y: p.y, before: layout, moved: false };
+  canvas.focus({ preventScroll: true }); // or Q and E would end up in the code box
+  const on = letterAt(e), armed = e.pointerType !== "touch" || on === picked;
+  picked = on;
+  if (on !== null && armed) {
+    hold(on, "drag", { at: spotAt(e), x: layout[on].x, y: layout[on].y, pointer: e.pointerId });
     canvas.setPointerCapture(e.pointerId);
   }
   report();
   paint();
 });
 canvas.addEventListener("pointermove", e => {
-  if (!drag) {
-    canvas.style.cursor = letterAt(e) ? "grab" : "default";
+  if (held?.kind !== "drag") {
+    canvas.style.cursor = layout.length && letterAt(e) !== null ? "grab" : "default";
     return;
   }
+  if (e.pointerId !== held.pointer) return;
   canvas.style.cursor = "grabbing";
-  const [x, y] = spotAt(e), nx = drag.x + Math.round(x - drag.at[0]), ny = drag.y + Math.round(y - drag.at[1]);
-  const p = layout.find(q => q.ch === drag.ch);
-  if (p.x === nx && p.y === ny) return;
-  drag.moved = true;
-  set(place(drag.ch, () => ({ x: nx, y: ny })), { keepView: true, remember: false });
+  const [x, y] = spotAt(e), p = layout[held.i];
+  const nx = held.x + Math.round(x - held.at[0]), ny = held.y + Math.round(y - held.at[1]);
+  if (p.x !== nx || p.y !== ny) carry({ x: nx, y: ny });
 });
-function drop() {
-  if (!drag) return;
-  const d = drag;
-  drag = null;
-  if (d.moved) { undo.push(d.before); settle(d.ch); }
+for (const end of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  canvas.addEventListener(end, e => { if (held?.kind === "drag" && e.pointerId === held.pointer) release(); });
 }
-canvas.addEventListener("pointerup", drop);
-canvas.addEventListener("pointercancel", drop);
 // On touch, the first tap picks a letter. Only a picked letter can be dragged, so the page still scrolls.
-canvas.addEventListener("touchmove", e => { if (drag) e.preventDefault(); }, { passive: false });
-canvas.addEventListener("touchstart", e => { if (drag) e.preventDefault(); }, { passive: false });
+canvas.addEventListener("touchmove", e => { if (held) e.preventDefault(); }, { passive: false });
+canvas.addEventListener("touchstart", e => { if (held) e.preventDefault(); }, { passive: false });
 let rolled = 0;
 canvas.addEventListener("wheel", e => {
-  const ch = letterAt(e);
-  if (!ch || ch !== picked || e.ctrlKey) return;
+  if (held?.kind === "drag") { e.preventDefault(); return; }
+  if (picked === null || e.ctrlKey || held?.kind !== "roll" && letterAt(e) !== picked) return;
   e.preventDefault();
   rolled += e.deltaMode ? e.deltaY * 30 : e.deltaY; // trackpads send many small steps
   const steps = Math.trunc(rolled / 30);
   if (!steps) return;
   rolled -= steps * 30;
-  turn(ch, -Math.sign(steps) * Math.min(5, Math.abs(steps)));
+  if (held?.kind !== "roll") hold(picked, "roll");
+  turn(-Math.sign(steps) * Math.min(5, Math.abs(steps)));
+  clearTimeout(held.timer);
+  held.timer = setTimeout(release, 250);
 }, { passive: false });
 canvas.addEventListener("keydown", e => {
   const k = e.key.toLowerCase();
-  if (k === "escape") { picked = null; report(); paint(); return; }
+  if (k === "escape") { // while a letter is held, put it back
+    if (held) return release(true);
+    picked = null; report(); paint();
+    return;
+  }
   if (/^[a-z]$/.test(k) && (e.altKey || e.ctrlKey || e.metaKey)) return;
-  if (!picked) return;
+  if (picked === null || held?.kind === "drag") return;
   const way = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
-  if (way) push(picked, ...way, e.shiftKey ? 512 : 1);
-  else if (k === "q" || k === "e") { if (!e.repeat) startTurn(picked, k === "q" ? 1 : -1); }
+  if (way) push(...way, e.shiftKey ? 512 : 1);
+  else if (k === "q" || k === "e") { if (!e.repeat) startTurn(k === "q" ? 1 : -1); }
   else return;
   e.preventDefault();
 });
@@ -391,16 +414,20 @@ addEventListener("keydown", e => {
   }
 });
 function back() {
-  if (undo.length) set(undo.pop(), { remember: false });
+  release();
+  if (!undo.length) return;
+  const before = undo.pop();
+  if (before[picked]?.ch !== layout[picked]?.ch) picked = null;
+  set(before, { remember: false });
 }
 for (const [id, way] of [["ccw", 1], ["cw", -1]]) {
-  $(id).onpointerdown = e => { if (!e.button) startTurn(picked, way); };
-  $(id).onclick = e => { if (!e.detail) turn(picked, way); }; // from the keyboard
-  $(id).oncontextmenu = e => e.preventDefault();              // a long press on a phone
+  $(id).onpointerdown = e => { if (!e.button) startTurn(way); };
+  $(id).onclick = e => { if (!e.detail) { startTurn(way); stopTurn(); } }; // from the keyboard
+  $(id).oncontextmenu = e => e.preventDefault();                          // a long press on a phone
 }
 for (const end of ["pointerup", "pointercancel", "blur"]) addEventListener(end, stopTurn);
 $("undo").onclick = back;
-$("rows").onclick = () => set(rowsLayout(), { fresh: true });
+$("rows").onclick = () => { release(); set(rowsLayout(), { fresh: true }); };
 
 // ---- sharing ----
 
@@ -419,7 +446,7 @@ function save(blob, name) {
 function picture() {
   const c = document.createElement("canvas"), v = frame(layout), s = Math.max(2, Math.round(1300 / v.size)), px = c.width = c.height = s * v.size;
   const g = c.getContext("2d");
-  draw(g, px, layout, v);
+  draw(g, px, layout, v, { square: "valid" });
   const y = px - MARGIN / 2 * s;
   g.fillStyle = "#fff";
   g.font = `700 ${Math.round(MARGIN * .5 * s)}px ${FONT}`;
@@ -456,7 +483,7 @@ $("image").onclick = async () => {
 
 $("code").addEventListener("input", () => {
   const text = $("code").value;
-  if (text.trim()) return load(text);
+  if (text.trim()) return load(text, true);
   $("problem").textContent = "";
   report();
 });
@@ -505,7 +532,7 @@ function show(data) {
     const list = P.decode(r.code), keep = colors;
     c.width = c.height = 224;
     colors = colorize(list, shapes);
-    draw(c.getContext("2d"), 224, list, frame(list, 3), { square: false });
+    draw(c.getContext("2d"), 224, list, frame(list, 3));
     colors = keep;
     button.append(c, size(r.score));
     button.onclick = () => { load(r.code); scrollTo({ top: 0, behavior: still.matches ? "auto" : "smooth" }); };

@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { inflateSync } from "node:zlib";
 import * as P from "../site/packing.js";
 
 const here = new URL("..", import.meta.url).pathname;
@@ -13,6 +14,17 @@ const best = P.parse(readFileSync(here + "test/296.csv", "utf8"));
 const sample = P.parse(readFileSync(here + "site/kit/sample_submission.csv", "utf8"));
 // the sample with one letter taken far out to the right, so that every distance is another score
 const far = (ch, x) => P.encode(sample.map(p => (p.ch === ch ? { ...p, x: 360 + x } : p)));
+
+// One byte per pixel, from a PNG as card.js writes it.
+function unpack(png) {
+  let packed = [], width = png.readUInt32BE(16), height = png.readUInt32BE(20);
+  for (let at = 8; at < png.length; at += png.readUInt32BE(at) + 12) if (png.toString("latin1", at + 4, at + 8) === "IDAT") packed.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
+  const raw = inflateSync(Buffer.concat(packed)), data = Buffer.alloc(width * height);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    data[y * width + x] = raw[y * (width + 1) + x + 1] + (raw[y * (width + 1)] === 2 && y ? data[(y - 1) * width + x] : 0);
+  }
+  return { data, width };
+}
 
 const base = "http://localhost:8799", state = mkdtempSync(join(tmpdir(), "packing-"));
 let server;
@@ -43,6 +55,19 @@ test("layouts", async () => {
   assert.match(html, new RegExp(`og:image" content="${base}/api/layouts/${code}.png"`));
   assert.match(html, /og:title" content="ひらがな46字を 296×296 px に"/);
   assert.match(await fetch(base).then(r => r.text()), new RegExp(`og:image" content="${base}/og.png"`)); // nobody has entered yet
+  // every letter on one spot: no score anywhere, whatever the size
+  const pile = P.encode(best.map(p => ({ ...p, x: 0, y: 0 }))), wide = P.encode(best.map((p, i) => ({ ...p, x: i ? 0 : 500, y: 0 })));
+  const broken = await fetch(`${base}/api/layouts/${pile}`).then(r => r.json());
+  assert.deepEqual([broken.valid, broken.score, broken.fill], [false, null, null]);
+  const left = async code => { // what stands on the mat beside the square. Colors below 8 are the mat and its lines
+    const { data, width } = unpack(Buffer.from(await fetch(`${base}/api/layouts/${code}.png`).then(r => r.arrayBuffer())));
+    return Buffer.concat(Array.from({ length: 630 }, (_, y) => data.subarray(y * width, y * width + 530))).map(v => (v < 8 ? 0 : v)).toString("base64");
+  };
+  assert.ok(await left(pile) === await left(wide), "the same cross for every size");
+  assert.ok(await left(pile) !== await left(code));
+  const page = await fetch(`${base}/${pile}`).then(r => r.text());
+  assert.match(page, /og:title" content="ひらがなパッキング 作りかけの配置"/);
+  assert.doesNotMatch(page, /<meta[^>]*\d px/);
   for (const bad of ["HP1" + "_".repeat(230), code.slice(0, -5)]) {
     assert.match(await fetch(`${base}/${bad}`).then(r => r.text()), /og:title" content="ひらがなパッキング"/);
     assert.equal((await fetch(`${base}/api/layouts/${bad}`)).ok, false);

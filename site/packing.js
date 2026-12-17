@@ -140,11 +140,10 @@ export function check(layout, shapes) {
     if (overlap(p, q, shapes)) overlaps.push([p.ch, q.ch].sort().join(""));
   }));
   overlaps.sort();
-  const b = layout.length ? bounds(layout, shapes) : { w: 0, h: 0 }, score = Math.max(b.w, b.h);
+  // A layout that breaks a rule has no score, so nothing can show one by mistake.
+  const valid = !missing.length && !repeated.length && !overlaps.length;
+  if (!valid) return { valid, score: null, fill: null, missing, repeated, overlaps };
+  const { w, h } = bounds(layout, shapes), score = Math.max(w, h);
   const area = layout.reduce((a, p) => a + shapes(p.ch, p.deg).area, 0);
-  return {
-    missing, repeated, overlaps, score,
-    valid: !missing.length && !repeated.length && !overlaps.length,
-    fill: score ? area / score ** 2 * 100 : 0,
-  };
+  return { valid, score, fill: area / score ** 2 * 100, missing, repeated, overlaps };
 }

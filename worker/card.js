@@ -4,7 +4,7 @@ import { CLASH, MAT, PAPER, colorize, runs } from "../site/picture.js";
 import text from "./text.json";
 
 const W = 1200, H = 630, SIDE = 570, EDGE = 30, LEFT = W - EDGE - SIDE; // the square, and the space around it
-const INKS = [...PAPER, CLASH, "#b8c4da"], WHITE = 1, GOLD = 2, BAD = 8, SOFT = 9; // ink 0 is the bare mat
+const INKS = [...PAPER, CLASH], WHITE = 1, GOLD = 2, BAD = 8; // ink 0 is the bare mat
 const GRID = 4, GRID_50 = 5;
 
 // Palette: 0 is the mat, 4 and 5 are grid lines, then 4 strengths of every ink over the mat.
@@ -53,12 +53,7 @@ export async function card(layout, result, crown, shapes) {
     const left = cell(LEFT, p.x - b.x0 + from), right = cell(LEFT, p.x - b.x0 + to), top = p.y - b.y0 + y;
     for (let j = cell(EDGE, top); j < cell(EDGE, top + 1); j++) each(j * row + left, j * row + right);
   });
-  for (const p of layout) stamp(p, (from, to) => big.fill(1 + paper[p.ch], from, to));
-  for (const pair of result.overlaps) {
-    const [p, q] = [...pair].map(ch => layout.find(l => l.ch === ch)), mine = new Set();
-    stamp(p, (from, to) => { for (let i = from; i < to; i++) mine.add(i); });
-    stamp(q, (from, to) => { for (let i = from; i < to; i++) if (mine.has(i)) big[i] = BAD; });
-  }
+  for (const p of layout) stamp(p, (from, to) => { for (let i = from; i < to; i++) big[i] = big[i] ? BAD : 1 + paper[p.ch]; });
   const write = (words, size, x, y, ink) => {
     const k = size / 64 / 256;
     for (const ch of words) {
@@ -70,14 +65,18 @@ export async function card(layout, result, crown, shapes) {
   };
   // the logo and the number, in the middle of the space on the left; link previews often cover the lowest 80 px
   const left = 44, width = 440, k = width / text.logo.width, tall = text.logo.height * k;
-  const words = String(result.score), wide = [...words].reduce((sum, ch) => sum + text[ch][0], 0) / 64 / 256;
-  const size = Math.min(crown ? 176 : 190, (width + 12) / wide), cap = size * .74, ink = result.valid ? WHITE : SOFT;
+  const words = String(result.score ?? 296), wide = [...words].reduce((sum, ch) => sum + text[ch][0], 0) / 64 / 256;
+  const size = Math.min(crown ? 176 : 190, (width + 12) / wide), cap = size * .74;
   const gap = crown ? 152 : 76, top = Math.round((H - 14 - tall - gap - cap - 62) / 2), y = Math.round(top + tall + gap + cap);
   for (const rings of text.logo.letters) paint(rings, top / k, k, WHITE, left);
-  const x = Math.round(left - 6 + (width + 12 - size * wide) / 2), end = write(words, size, x, y, ink);
-  write("px", 56, end - 62, y + 50, ink);
-  if (!result.valid) paint([[[x - 4, y - size * .42], [end + 4, y - size * .42], [end + 4, y - size * .28], [x - 4, y - size * .28]]], 0, 1, BAD);
-  if (crown) for (const ring of CROWN) paint([ring], y - cap - 16, 1, GOLD, Math.round((x + end) / 2));
+  if (result.valid) {
+    const x = Math.round(left - 6 + (width + 12 - size * wide) / 2), end = write(words, size, x, y, WHITE);
+    write("px", 56, end - 62, y + 50, WHITE);
+    if (crown) for (const ring of CROWN) paint([ring], y - cap - 16, 1, GOLD, Math.round((x + end) / 2));
+  } else { // no score, so no number: a cross
+    const bar = [[-100, -17], [100, -17], [100, 17], [-100, 17]], c = Math.SQRT1_2;
+    for (const s of [c, -c]) paint([bar.map(([x, y]) => [x * c - y * s, x * s + y * c])], y - cap / 2 + 20, 1, BAD, left + width / 2);
+  }
 
   // the mat, with a line every 10 px, stronger every 50
   const img = new Uint8Array(W * H), blank = new Uint8Array(W), step = 10 * scale;

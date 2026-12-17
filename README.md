@@ -39,14 +39,14 @@ A layout that is valid with your own rendering of the font may overlap here, bec
 
 ## Move letters by hand
 
-Drag a letter into its neighbors and let go: it slides out until it just touches them. Scroll on a selected letter to turn it. With the keyboard, the arrow keys move a letter by one pixel, Shift and an arrow key push it until it touches, and Q and E turn it. Hold them, or the turn buttons, to keep turning.
+Letters are solid. Drag a letter into its neighbors and let go: it slides to the nearest free place. Scroll on a selected letter to turn it. If it then has no room nearby, it turns back. Esc puts a letter back while you hold it. With the keyboard, the arrow keys move a letter by one pixel, Shift and an arrow key push it until it touches, and Q and E turn it. Hold them, or the turn buttons, to keep turning.
 
 ## API
 
 | | |
 | --- | --- |
-| `GET /api/layouts/<code>` | Verdict, score and overlaps as JSON |
-| `GET /api/layouts/<code>.png` | Picture of the layout |
+| `GET /api/layouts/<code>` | Verdict, score and overlaps as JSON. `score` and `fill` are `null` for a layout that breaks a rule |
+| `GET /api/layouts/<code>.png` | Picture of the layout. One that breaks a rule has a cross instead of a score |
 | `GET /api/ranking` | The ranking (best layout per name) and every layout that set a record |
 | `POST /api/entries` | Enter the ranking with `{"code": "HP1...", "name": "...", "post": "https://x.com/..."}`. `post` is optional |
 | `GET /<code>` | The page with that layout. Shared links show its picture |
