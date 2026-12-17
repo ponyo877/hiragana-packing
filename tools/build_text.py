@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Builds worker/text.json, the digits and the logo on the picture cards, and site/logo.svg. Their output is committed.
+"""Builds the drawn words and icons: worker/text.json (the digits and the logo on the picture cards), site/logo.svg,
+site/favicon.svg and site/apple-touch-icon.png. Their output is committed.
 
-usage: python3 tools/build_text.py NotoSansCJKjp-VF.otf      (requires fontTools, shapely)
+usage: python3 tools/build_text.py NotoSansCJKjp-VF.otf      (requires fontTools, shapely, Pillow)
 
 {character: [advance, outline]} in 1/256 px at 64 px, with y pointing down
 logo: {width, height, letters: [outline]}
@@ -11,6 +12,7 @@ from pathlib import Path
 
 from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.ttLib import TTFont
+from PIL import Image, ImageDraw
 from shapely import affinity
 from shapely.geometry import LineString, MultiPolygon, Polygon
 from shapely.ops import polygonize, unary_union
@@ -18,7 +20,7 @@ from shapely.ops import polygonize, unary_union
 root = Path(__file__).resolve().parent.parent
 UNIT = 16.384  # one font unit is 64/1000 px
 PIECES = 6
-INK = "#14213d"
+INK, MAT = "#14213d", "#1d3566"
 font = TTFont(sys.argv[1])
 names, black = font.getBestCmap(), font.getGlyphSet(location={"wght": 900})
 
@@ -101,4 +103,37 @@ out["logo"] = {"width": width, "height": height, "letters": outlines}
 path = "".join("M" + "L".join(f"{x / 100:g} {y / 100:g}" for x, y in r) + "z" for g in outlines for r in g)
 (root / "site/logo.svg").write_text(
     f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width / 100:g} {height / 100:g}"><path fill="{INK}" fill-rule="evenodd" d="{path}"/></svg>\n')
-print(width, height)
+print("logo", width, height)
+
+# The icon: the first and the last letter, packed into a square. These turns gave the smallest one in a search over nearly upright turns.
+PIECES = 16
+first, last = affinity.rotate(solid("あ"), 12, origin=(0, 0)), affinity.rotate(solid("ん"), -6, origin=(0, 0))
+
+
+def corners(side):
+    """あ in the top right corner and ん in the bottom left one."""
+    return (affinity.translate(first, side - first.bounds[2], -first.bounds[1]),
+            affinity.translate(last, -last.bounds[0], side - last.bounds[3]))
+
+
+small, SIDE = 70 * 256, 100 * 256
+while SIDE - small > 1:  # shrink until they touch
+    half = (small + SIDE) / 2
+    one, other = corners(half)
+    small, SIDE = (half, SIDE) if one.intersects(other) else (small, half)
+first, last = corners(SIDE)
+k = 56 / SIDE  # 4 around it, on 64
+pair = [(color, affinity.translate(affinity.scale(g, k, k, origin=(0, 0)), 4, 4)) for color, g in (("#ffd23f", first), ("#ff93a8", last))]
+parts = lambda g: g.geoms if isinstance(g, MultiPolygon) else [g]
+path = lambda g: "".join("M" + "L".join(f"{x:.2f} {y:.2f}" for x, y in r.coords[:-1]) + "z" for p in parts(g) for r in (p.exterior, *p.interiors))
+(root / "site/favicon.svg").write_text(
+    f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="9" fill="{MAT}"/>'
+    + "".join(f'<path fill="{color}" fill-rule="evenodd" d="{path(g)}"/>' for color, g in pair) + "</svg>\n")
+big = 180 * 8  # phones round the corners themselves
+image = Image.new("RGB", (big, big), MAT)
+for color, g in pair:
+    for p in parts(g):
+        for ring, fill in [(p.exterior, color), *((r, MAT) for r in p.interiors)]:
+            ImageDraw.Draw(image).polygon([(x * big / 64, y * big / 64) for x, y in ring.coords], fill=fill)
+image.resize((180, 180), Image.LANCZOS).save(root / "site/apple-touch-icon.png", optimize=True)
+print(f"icon {SIDE / 256:.2f} px")

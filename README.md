@@ -75,9 +75,8 @@ These files are built from [Noto Sans CJK JP](https://github.com/notofonts/noto-
 | | |
 | --- | --- |
 | `site/kit/generate_shapes.py` | `shapes.png`, from the pinned font |
-| `tools/build_text.py` | The logo and the digits on the picture cards |
+| `tools/build_text.py` | The logo, the digits on the picture cards and the icons |
 | `tools/build_font.py` | The font of the page. Run it again after changing words on the page |
-| `tools/build_icon.mjs` | `favicon.svg` |
 
 ## License
 
