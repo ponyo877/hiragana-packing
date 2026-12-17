@@ -25,8 +25,8 @@ export class Judge extends DurableObject {
     return { code: encode(list), ...check(list, await this.#letters()) };
   }
 
-  async draw(code, crown) {
+  async draw(code, look) {
     const list = decode(code), all = await this.#letters();
-    return card(list, check(list, all), crown, all);
+    return card(list, check(list, all), all, look);
   }
 }

@@ -52,7 +52,8 @@ test("layouts", async () => {
   const png = Buffer.from(await picture.arrayBuffer());
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630]);
   const html = await fetch(`${base}/${code}`).then(r => r.text());
-  assert.match(html, new RegExp(`og:image" content="${base}/api/layouts/${code}.png"`));
+  assert.ok(html.includes(`og:image" content="${base}/api/layouts/${code}.png?square"`));
+  assert.ok(html.includes(`twitter:image" content="${base}/api/layouts/${code}.png"`));
   assert.match(html, /og:title" content="ひらがな46字を 296×296 px に"/);
   assert.match(await fetch(base).then(r => r.text()), new RegExp(`og:image" content="${base}/og.png"`)); // nobody has entered yet
   // every letter on one spot: no score anywhere, whatever the size
@@ -103,4 +104,40 @@ test("ranking", async () => {
   let status;
   for (let i = 0; i < 12; i++) status = (await enter("x", "Ann")).status;
   assert.equal(status, 429);
+});
+
+test("short links", async () => {
+  const ask = code => fetch(base + "/api/links", { method: "POST", body: JSON.stringify({ code }) }).then(async r => ({ status: r.status, ...(await r.json()) }));
+  const code = P.encode(sample), first = await ask(code), head = async path => {
+    const res = await fetch(base + path), html = await res.text();
+    const read = key => html.match(new RegExp(`<meta (?:property|name)="${key}" content="([^"]*)"`))[1];
+    return { status: res.status, read };
+  };
+  assert.match(first.id, /^[1-9A-HJ-NP-Za-km-z]{8}$/);
+  assert.deepEqual(await ask(code), first, "the same layout gets the same link");
+  assert.notEqual((await ask(P.encode(best))).id, first.id);
+
+  const page = await head("/" + first.id);
+  assert.equal(page.status, 200);
+  assert.equal(page.read("layout"), code);
+  assert.equal(page.read("og:title"), "ひらがな46字を 353×353 px に");
+  assert.equal(page.read("og:url"), `${base}/${first.id}`);
+
+  // the preview is the square picture, and the wide one on X
+  const measure = async url => {
+    const png = Buffer.from(await fetch(url).then(r => r.arrayBuffer()));
+    return [png.readUInt32BE(16), png.readUInt32BE(20)];
+  };
+  assert.deepEqual(await measure(page.read("og:image")), [1200, 1200]);
+  assert.deepEqual([page.read("og:image:width"), page.read("og:image:height")], ["1200", "1200"]);
+  assert.deepEqual(await measure(page.read("twitter:image")), [1200, 630]);
+
+  // nothing for layouts that break a rule, and no page for links that were never made
+  const pile = P.encode(best.map(p => ({ ...p, x: 0, y: 0 })));
+  assert.deepEqual([(await ask(pile)).status, (await ask(pile)).id], [400, undefined]);
+  assert.equal((await ask("HP1")).status, 400);
+  assert.equal((await head("/" + pile)).read("og:image:height"), "630");
+  assert.deepEqual(await measure(`${base}/api/layouts/${pile}.png?square`), [1200, 630]);
+  const lost = await head("/abcdefgh");
+  assert.deepEqual([lost.status, lost.read("layout")], [404, ""]);
 });

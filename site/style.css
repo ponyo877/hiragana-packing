@@ -53,7 +53,7 @@ button.round { width: 2.4rem; padding: .45rem 0; border-radius: 50%; font-weight
 #picked button { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #pickedName { min-width: 4.5rem; font-weight: 700; color: var(--ink); font-feature-settings: "tnum"; }
 
-button {
+button, a.button {
   font: inherit;
   font-weight: 600;
   color: var(--ink);
@@ -64,9 +64,10 @@ button {
   cursor: pointer;
   white-space: nowrap;
 }
-button:hover:not(:disabled) { border-color: var(--ink); }
-button:disabled { opacity: .45; cursor: default; }
-button.main { background: var(--ink); border-color: var(--ink); color: #fff; }
+button:hover:not(:disabled), a.button:hover { border-color: var(--ink); }
+button:disabled, a.button:not([href]) { opacity: .45; cursor: default; }
+a.button { text-decoration: none; }
+button.main, a.main { background: var(--ink); border-color: var(--ink); color: #fff; }
 button.text { border: 0; background: none; padding: 0; text-decoration: underline; text-underline-offset: .15em; }
 :focus-visible { outline: 3px solid #f0a400; outline-offset: 2px; }
 
@@ -141,6 +142,8 @@ dialog::backdrop { background: rgba(20, 33, 61, .55); }
 dialog label { display: block; margin-top: 1rem; font-weight: 600; }
 dialog input { display: block; width: 100%; margin-top: .3rem; padding: .5rem .7rem; font: inherit; font-weight: 400; border: 1px solid var(--line); border-radius: 8px; }
 dialog p { margin-top: .75rem; color: var(--soft); }
+#picture { display: block; width: 100%; height: auto; margin-top: .9rem; border-radius: 10px; background: var(--mat); }
+#shareNote { min-height: 1.5em; font-weight: 600; color: var(--ink); }
 #about { width: min(38rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; }
 #about h2 { margin-top: 1.5rem; }
 #about h2:first-child { margin-top: 0; }

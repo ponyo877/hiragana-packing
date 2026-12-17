@@ -52,10 +52,12 @@ Letters are solid. Drag a letter into its neighbors and let go: it slides to the
 | | |
 | --- | --- |
 | `GET /api/layouts/<code>` | Verdict, score and overlaps as JSON. `score` and `fill` are `null` for a layout that breaks a rule |
-| `GET /api/layouts/<code>.png` | Picture of the layout. One that breaks a rule has a cross instead of a score |
+| `GET /api/layouts/<code>.png` | Picture of the layout, 1200 x 630. One that breaks a rule has a cross instead of a score |
+| `GET /api/layouts/<code>.png?square` | Only the layout and its side, 1200 x 1200. Link previews use it, except on X, which cuts large pictures to the wide shape |
 | `GET /api/ranking` | The ranking (best layout per name) and every layout that set a record |
 | `POST /api/entries` | Enter the ranking with `{"code": "HP1...", "name": "...", "post": "https://x.com/..."}`. `post` is optional |
-| `GET /<code>` | The page with that layout. Shared links show its picture |
+| `POST /api/links` | `{"code": "HP1..."}` gives `{"id": "..."}`, 8 characters for a short link. The same layout always gets the same one |
+| `GET /<code>`, `GET /<id>` | The page with that layout. Shared links show its picture |
 
 Problems come as `{"error": "..."}` with a short id, such as `rules`, `name` or `taken`.
 

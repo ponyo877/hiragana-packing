@@ -30,6 +30,7 @@ const WORDS = {
   name: "名前は1〜24文字にしてください",
   post: "ポストのリンクは https://x.com/name/status/123 の形です",
   taken: "同じ配置がもう順位表にあります",
+  gone: "このリンクの配置は見つかりません",
   rules: "規則に合わない配置です",
   busy: "回数が多すぎます 1分待ってください",
   turn: "ここでは回せません 外に出してから回してください",
@@ -432,7 +433,25 @@ $("rows").onclick = () => { release(); set(rowsLayout(), { fresh: true }); };
 // ---- sharing ----
 
 // With the server, every layout has its own page, so links show its picture. Without one, the code goes after a #.
-const url = () => new URL(api ? "/" + code : "#" + code, api ? location.origin : location.href).href;
+const short = new Map(); // code to id, for layouts with a short link
+const url = () => new URL(api ? "/" + (short.get(code) ?? code) : "#" + code, api ? location.origin : location.href).href;
+
+// Asks the server for a short link. The long one always works, so it stands in when that fails.
+async function link() {
+  const mine = code, long = url();
+  if (!api || short.has(mine)) return long;
+  const res = await fetch("/api/links", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ code: mine }),
+  }).catch(() => null);
+  if (!res?.ok) return long;
+  const { id } = await res.json();
+  short.set(mine, id);
+  if (code === mine) history.replaceState(null, "", url());
+  return new URL("/" + id, location.origin).href;
+}
+
 const say = text => { $("said").textContent = text; };
 
 function save(blob, name) {
@@ -463,22 +482,48 @@ function post() {
   return `${record ? "新記録 " : ""}ひらがな46字を ${result.score}×${result.score} px に詰めました（充填率 ${result.fill.toFixed(2)}%）\n#ひらがなパッキング`;
 }
 
-$("post").onclick = () => {
-  window.open("https://x.com/intent/post?" + new URLSearchParams({ text: post(), url: url() }), "_blank", "noopener");
+const pictureFile = blob => new File([blob], `hiragana-packing-${result.score}.png`, { type: "image/png" });
+const onPhone = file => matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] });
+// Browsers allow copying only right after a click, so this takes promises of what is still being made.
+const copy = async (type, blob) => navigator.clipboard.write([new ClipboardItem({ [type]: blob })]);
+
+// X shows links with a wide card and has no way to open with a picture attached. A picture in the post shows as a large square,
+// so this hands it over: phones share it to the app, and elsewhere it is copied, ready to paste.
+let sharing = 0;
+$("post").onclick = async () => {
+  const me = ++sharing, text = post(), made = picture(), open = $("openX"), send = $("shareFile");
+  const copied = matchMedia("(pointer: coarse)").matches ? false : copy("image/png", made).then(() => true, () => false);
+  $("shareNote").textContent = "";
+  open.removeAttribute("href");
+  send.disabled = true;
+  $("picture").removeAttribute("src");
+  $("share").showModal();
+
+  const file = pictureFile(await made), src = URL.createObjectURL(file);
+  $("picture").onload = () => URL.revokeObjectURL(src);
+  $("picture").src = src;
+  send.hidden = !onPhone(file);
+  open.classList.toggle("main", send.hidden);
+  const [to, ready] = await Promise.all([link(), copied]);
+  if (me !== sharing) return;
+  if (ready) $("shareNote").textContent = `画像はコピー済み 投稿画面に貼り付け（${/Mac/.test(navigator.platform) ? "⌘V" : "Ctrl+V"}）`;
+  open.href = "https://x.com/intent/post?" + new URLSearchParams({ text, url: to });
+  send.onclick = () => navigator.share({ files: [file], text: `${text}\n${to}` }).then(() => $("share").close(), () => {});
+  send.disabled = false;
 };
+$("openX").onclick = () => $("share").close();
+$("shareClose").onclick = () => $("share").close();
+$("share").onclick = e => { if (e.target === $("share")) $("share").close(); };
 $("link").onclick = async () => {
-  await navigator.clipboard.writeText(url());
+  const to = link();
+  await copy("text/plain", to.then(t => new Blob([t], { type: "text/plain" }))).catch(async () => navigator.clipboard.writeText(await to));
   say("リンクをコピーしました");
 };
 $("csv").onclick = () => save(new Blob([P.toCSV(layout)], { type: "text/csv" }), `hiragana-packing-${result.score}.csv`);
 $("image").onclick = async () => {
-  const blob = await picture(), name = `hiragana-packing-${result.score}.png`;
-  const file = new File([blob], name, { type: "image/png" });
-  if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) {
-    await navigator.share({ files: [file], text: `${post()}\n${url()}` }).catch(() => {});
-    return;
-  }
-  save(blob, name);
+  const text = post(), [blob, to] = await Promise.all([picture(), link()]), file = pictureFile(blob);
+  if (onPhone(file)) await navigator.share({ files: [file], text: `${text}\n${to}` }).catch(() => {});
+  else save(file, file.name);
 };
 
 $("code").addEventListener("input", () => {
@@ -609,9 +654,12 @@ try {
   ]);
   shapes = m;
   if (board) { api = true; show(board); }
-  const asked = location.pathname.slice(1).startsWith("HP1") ? location.pathname : location.hash.length > 1 ? location.hash : "";
+  // On a short link, the server writes the layout into the page.
+  const id = api && location.pathname.match(/^\/(\w{8})$/)?.[1], sent = id && document.querySelector('meta[name="layout"]').content;
+  if (sent) short.set(sent, id);
+  const asked = sent || (location.pathname.slice(1).startsWith("HP1") ? location.pathname : location.hash.length > 1 ? location.hash : "");
   if (!asked || !load(asked)) {
-    const problem = $("problem").textContent;
+    const problem = id ? words("gone") : $("problem").textContent;
     if (ranking.length) load(ranking[0].code); else set(rowsLayout(), { fresh: true });
     if (problem) $("problem").textContent = problem;
   }
