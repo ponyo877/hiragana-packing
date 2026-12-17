@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ひらがなパッキング</title>
+<meta name="description" content="ひらがな46字をいちばん小さい正方形に詰める競技の判定サイト">
+<meta property="og:title" content="ひらがなパッキング">
+<meta property="og:description" content="ひらがな46字を いちばん小さい正方形に">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:url" content="/">
+<meta property="og:image" content="og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preload" href="fonts/noto.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <section class="board">
+    <canvas id="board" tabindex="0" aria-label="配置 字を選ぶと 矢印キーで動かし QとEで回せます"></canvas>
+    <div class="tools">
+      <div id="picked" hidden>
+        <output id="pickedName"></output>
+        <button id="ccw" aria-label="左に回す 長押しで回し続ける">&#8634;</button>
+        <button id="cw" aria-label="右に回す 長押しで回し続ける">&#8635;</button>
+      </div>
+      <span class="gap"></span>
+      <button id="undo" disabled>戻す</button>
+      <button id="rows">並べ直す</button>
+      <button id="help" class="round" aria-label="規則と使い方">?</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h1><img src="logo.svg" width="600" height="302" alt="ひらがなパッキング"></h1>
+    <p class="goal">ひらがな46字を いちばん小さい正方形に</p>
+
+    <p class="score"><output id="score">&nbsp;</output><span>px</span></p>
+    <p id="standing">字形を読み込んでいます</p>
+
+    <h2 class="sr">判定</h2>
+    <ul id="rules">
+      <li id="r-set"><b>あ〜んを1回ずつ</b><span></span></li>
+      <li id="r-move"><b>1px単位で移動 1°単位で回転</b><span></span></li>
+      <li id="r-overlap"><b>重なりなし</b><span></span></li>
+    </ul>
+
+    <div class="share">
+      <button id="enter" class="main" hidden disabled>順位表に提出</button>
+      <button id="post" class="main" disabled>Xにポスト</button>
+      <button id="link" disabled>リンクをコピー</button>
+      <button id="image" disabled>画像を保存</button>
+    </div>
+    <p id="said" role="status"></p>
+
+    <div class="code">
+      <label for="code">配置</label>
+      <span><button id="open" class="text">CSVを開く</button> <button id="csv" class="text" disabled>CSVを保存</button></span>
+      <textarea id="code" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="CSV 配置コード リンクのどれかを貼り付け"></textarea>
+      <p id="problem" role="alert"></p>
+      <input id="file" type="file" accept=".csv,text/csv,text/plain" hidden>
+    </div>
+  </section>
+
+  <section class="ranking" id="rankingBox" hidden>
+    <div>
+      <h2>順位表</h2>
+      <p id="nobody">まだ提出がありません</p>
+      <table id="rankingTable"><thead><tr><th>順位</th><th>一辺</th><th>名前</th><th class="wide">充填率</th><th class="wide">提出数</th><th>提出日</th></tr></thead><tbody id="ranking"></tbody></table>
+    </div>
+    <div id="pastBox" hidden>
+      <h2>歴代の1位</h2>
+      <table><thead><tr><th>一辺</th><th>名前</th><th>1位だった期間</th></tr></thead><tbody id="past"></tbody></table>
+    </div>
+  </section>
+
+  <footer>
+    <p>元の遊びは <a href="https://x.com/suzakus/status/2132791911362764945">@suzakus さんのひらがなパッキング</a></p>
+    <p><a href="kit/sample_submission.csv" download>見本のCSV</a> <a href="kit/shapes.png" download>字形</a> <a href="kit/metric.py" download>採点コード</a> <a href="kit/starter.py" download>入門コード</a> <a href="https://github.com/ponyo877/hiragana-packing">GitHub</a></p>
+  </footer>
+</main>
+
+<dialog id="about" aria-labelledby="aboutTitle">
+  <h2 id="aboutTitle">規則</h2>
+  <ul>
+    <li>動かし方は 1px単位の平行移動と1°単位の回転だけ 拡大縮小 反転 変形は禁止</li>
+    <li>文字同士の接触はOK 重なりは禁止</li>
+    <li>字形は Noto Sans CJK JP Bold の64px 回転したあとに128/255で二値化</li>
+    <li>点数は46字が収まる正方形の一辺 小さいほど上で 同じなら先に出した方が上</li>
+  </ul>
+  <p>上の3つは <a href="https://x.com/suzakus/status/2133200182892507373">@suzakus さんのレギュレーション</a> のとおりです。字形は環境で少し変わるので、ここでは<a href="kit/shapes.png">1枚の画像</a>に固定しています。自分の環境で重ならなかった配置が、ここでは重なることもあります。</p>
+  <h2>手で動かす</h2>
+  <ul class="mouse">
+    <li>ドラッグで移動 重ねて離すと 触れる所まで押し出す</li>
+    <li>選んだ字の上でホイールを回すと回転</li>
+    <li>矢印キーで1px Shiftと矢印で触れるまで移動 QとEで回転</li>
+  </ul>
+  <ul class="touch">
+    <li>字をタップして選び もう一度さわって動かす 重ねて離すと 触れる所まで押し出す</li>
+    <li>回転は &#8634; と &#8635; 長押しで回し続ける</li>
+  </ul>
+  <h2>プログラムで解く</h2>
+  <ul>
+    <li>提出はCSV 1行目は <code>id,x,y,deg</code> 2行目からは1字に1行（<a href="kit/sample_submission.csv" download>見本</a>）</li>
+    <li><code>id</code> は字 <code>x</code> と <code>y</code> は回したあとの字の左端と上端 yは下向き <code>deg</code> は反時計回り</li>
+    <li>ここの判定は <a href="kit/metric.py" download>metric.py</a> と同じ 手元でも採点できる</li>
+  </ul>
+  <div class="share"><button id="aboutClose" class="main">閉じる</button></div>
+</dialog>
+
+<dialog id="entry" aria-labelledby="entryTitle">
+  <form id="entryForm">
+    <h2 id="entryTitle"><span id="entryScore"></span> を提出</h2>
+    <label>名前 <input id="name" required maxlength="24" autocomplete="nickname"></label>
+    <label>Xのポストのリンク（なくてもOK） <input id="postLink" type="url" placeholder="https://x.com/name/status/123"></label>
+    <p>名前と配置は順位表で公開されます</p>
+    <p id="entryProblem" role="alert"></p>
+    <div class="share"><button class="main" id="send">提出する</button> <button type="button" id="cancel">やめる</button></div>
+  </form>
+</dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
