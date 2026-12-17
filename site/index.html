@@ -14,6 +14,8 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="og.png">
+<meta name="layout" content="">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preload" href="fonts/noto.woff2" as="font" type="font/woff2" crossorigin>
@@ -127,6 +129,17 @@ fill : 43.31%
     <li>ほかの言語なら <code>HP1</code> のあとに あ〜んの順で1字5文字 <code>deg×2^20 + x×2^10 + y</code> をbase64urlで（<a href="https://github.com/ponyo877/hiragana-packing/blob/main/RULES.md#layout-code">詳しく</a>）</li>
   </ul>
   <div class="share"><button id="aboutClose" class="main">閉じる</button></div>
+</dialog>
+
+<dialog id="share" aria-labelledby="shareTitle">
+  <h2 id="shareTitle">Xにポスト</h2>
+  <img id="picture" width="1300" height="1300" alt="">
+  <p id="shareNote" role="status"></p>
+  <div class="share">
+    <button id="shareFile" class="main" hidden>画像をつけてポスト</button>
+    <a id="openX" class="button main" target="_blank" rel="noopener">Xを開く</a>
+    <button id="shareClose">やめる</button>
+  </div>
 </dialog>
 
 <dialog id="entry" aria-labelledby="entryTitle">

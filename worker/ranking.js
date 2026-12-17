@@ -1,4 +1,4 @@
-// The ranking, kept in the SQLite storage of a single Durable Object.
+// The ranking and the short links, kept in the SQLite storage of a single Durable Object.
 import { DurableObject } from "cloudflare:workers";
 
 export class Ranking extends DurableObject {
@@ -15,7 +15,18 @@ export class Ranking extends DurableObject {
         post TEXT,
         created_at INTEGER NOT NULL
       );
-      CREATE INDEX IF NOT EXISTS entries_rank ON entries (score, created_at, id);`);
+      CREATE INDEX IF NOT EXISTS entries_rank ON entries (score, created_at, id);
+      CREATE TABLE IF NOT EXISTS links (id TEXT PRIMARY KEY, code TEXT NOT NULL) WITHOUT ROWID;`);
+  }
+
+  // Keeps a layout under its id. Returns false if another layout has that id.
+  link(id, code) {
+    this.sql.exec("INSERT INTO links (id, code) VALUES (?, ?) ON CONFLICT (id) DO NOTHING", id, code);
+    return this.linked(id) === code;
+  }
+
+  linked(id) {
+    return this.sql.exec("SELECT code FROM links WHERE id = ?", id).toArray()[0]?.code;
   }
 
   // Returns false when this layout is already there.
