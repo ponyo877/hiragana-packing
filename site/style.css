@@ -125,8 +125,8 @@ button.text { border: 0; background: none; padding: 0; text-decoration: underlin
 .local p { grid-column: 1 / -1; color: var(--soft); }
 
 .panel { grid-column: 2; grid-row: 1 / span 2; }
-.ranking { min-width: 0; display: flex; flex-wrap: wrap; gap: 2rem 4rem; padding-top: 1rem; }
-#ranking td:nth-child(3), #past td:nth-child(2) { overflow-wrap: anywhere; }
+.ranking { grid-column: 1 / -1; min-width: 0; display: flex; flex-wrap: wrap; gap: 2rem 4rem; padding-top: 1rem; } /* the whole width, so the ranking and the recent entries sit side by side */
+#ranking td:nth-child(3), #past td:nth-child(2), #recent td:nth-child(2) { overflow-wrap: anywhere; }
 .ranking p { margin-top: .35rem; color: var(--soft); }
 table { margin-top: .75rem; border-collapse: collapse; font-feature-settings: "tnum"; }
 th { padding: .2rem 1.5rem .2rem 0; text-align: left; font-size: .8125rem; font-weight: 600; color: var(--soft); white-space: nowrap; }
@@ -136,6 +136,13 @@ td:last-child { color: var(--soft); padding-right: 0; white-space: nowrap; }
 td button { display: flex; align-items: center; gap: .9rem; padding: 0; border: 0; background: none; font-size: 1.25rem; font-weight: 800; white-space: nowrap; }
 td button:hover { text-decoration: underline; }
 td canvas { width: 3.5rem; height: 3.5rem; border-radius: 6px; background: var(--mat); }
+.tip { position: relative; display: inline-block; margin-left: .3rem; vertical-align: .05rem; }
+.tip button { display: grid; place-items: center; width: 1.1rem; height: 1.1rem; padding: 0; border: 1.5px solid var(--soft); border-radius: 50%; background: none; color: var(--soft); font: italic 700 .72rem/1 Georgia, serif; cursor: help; }
+.tip button:hover, .tip button:focus-visible { border-color: var(--ink); color: var(--ink); }
+.tip [role="tooltip"] { display: none; position: absolute; z-index: 5; top: calc(100% + .45rem); left: -7rem; width: 18rem; padding: .65rem .8rem; border-radius: 10px; background: var(--ink); color: #fff; font-size: .8125rem; font-weight: 500; line-height: 1.65; white-space: normal; text-align: left; word-break: auto-phrase; text-wrap: pretty; box-shadow: 0 6px 18px rgba(20, 33, 61, .25); }
+.tip [role="tooltip"] span { display: block; }
+.tip [role="tooltip"] span + span { margin-top: .2rem; }
+.tip:hover [role="tooltip"], .tip:focus-within [role="tooltip"] { display: block; }
 
 dialog { margin: auto; width: min(26rem, calc(100vw - 2rem)); padding: 1.5rem; border: 0; border-radius: 14px; color: inherit; }
 dialog::backdrop { background: rgba(20, 33, 61, .55); }

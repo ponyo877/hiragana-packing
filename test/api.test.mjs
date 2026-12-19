@@ -85,8 +85,10 @@ test("ranking", async () => {
   assert.equal((await enter(a, "Eve")).error, "taken");
   const tie = P.encode(P.decode(b).map(p => (p.ch === "ん" ? { ...p, y: p.y + 9 } : p))); // another layout of the same size
   assert.deepEqual([(await enter(tie, " ann ")).rank], [2]);
-  const { ranking, history } = await fetch(base + "/api/ranking").then(r => r.json());
+  const { ranking, history, recent } = await fetch(base + "/api/ranking").then(r => r.json());
   assert.deepEqual(ranking.map(r => [r.name, r.code, r.post, r.entries]), [["Bob", b, "https://x.com/bob/status/5", 1], ["ann", tie, null, 2]]);
+  assert.deepEqual(recent.map(r => [r.name, r.code, r.post]), [["ann", tie, null], ["Bob", b, "https://x.com/bob/status/5"], ["Ann", a, null]]); // every entry, newest first
+  assert.ok(recent.every((r, i) => i === 0 || recent[i - 1].created_at >= r.created_at));
   assert.deepEqual(history.map(r => r.code), [b, a]); // a tie sets no record
   assert.deepEqual([history[0].until, history[1].until], [null, history[0].created_at]);
 
