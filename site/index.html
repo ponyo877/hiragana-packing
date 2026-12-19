@@ -87,7 +87,11 @@ fill : 43.31%
     <div>
       <h2>順位表</h2>
       <p id="nobody">まだ提出がありません</p>
-      <table id="rankingTable"><thead><tr><th>順位</th><th>一辺</th><th>名前</th><th class="wide">充填率</th><th class="wide">提出数</th><th>提出日</th></tr></thead><tbody id="ranking"></tbody></table>
+      <table id="rankingTable"><thead><tr><th>順位</th><th>一辺</th><th>名前</th><th class="wide">充填率<span class="tip"><button type="button" aria-label="充填率について">i</button><span role="tooltip"><span>充填率 = 字の画素の数 ÷ 一辺²</span><span>字は回してから画素にするので 角度で1字の画素の数が最大36変わります</span><span>そのため一辺が同じでも充填率は少し違います</span><span>順位は一辺と提出の早さで決まります</span></span></span></th><th class="wide">提出数</th><th>提出日</th></tr></thead><tbody id="ranking"></tbody></table>
+    </div>
+    <div id="recentBox" hidden>
+      <h2>提出順</h2>
+      <table><thead><tr><th>一辺</th><th>名前</th><th class="wide">充填率<span class="tip"><button type="button" aria-label="充填率について">i</button><span role="tooltip"><span>充填率 = 字の画素の数 ÷ 一辺²</span><span>字は回してから画素にするので 角度で1字の画素の数が最大36変わります</span><span>そのため一辺が同じでも充填率は少し違います</span><span>順位は一辺と提出の早さで決まります</span></span></span></th><th>提出日時 (JST)</th></tr></thead><tbody id="recent"></tbody></table>
     </div>
     <div id="pastBox" hidden>
       <h2>歴代の1位</h2>
