@@ -49,6 +49,7 @@ export class Ranking extends DurableObject {
   }
 
   // Each name is listed once, with its best layout and how many it entered.
+  // Recent has the latest entries, newest first, whoever made them.
   // History has every layout that set a record, and when the next one took over.
   list() {
     return {
@@ -57,6 +58,8 @@ export class Ranking extends DurableObject {
           SELECT *, COUNT(*) OVER (PARTITION BY name_key) AS entries,
             ROW_NUMBER() OVER (PARTITION BY name_key ORDER BY score, created_at, id) AS k FROM entries
         ) AS list WHERE k = 1 ORDER BY score, created_at, id LIMIT 100`).toArray(),
+      recent: this.sql.exec(`
+        SELECT code, score, name, post, created_at FROM entries ORDER BY created_at DESC, id DESC LIMIT 50`).toArray(),
       history: this.sql.exec(`
         SELECT code, score, name, created_at, LEAD(created_at) OVER (ORDER BY created_at, id) AS until FROM (
           SELECT *, MIN(score) OVER (ORDER BY created_at, id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS best FROM entries

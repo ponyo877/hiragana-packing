@@ -11,7 +11,7 @@ const ctx = canvas.getContext("2d");
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 
 let shapes;
-let api = false, ranking = [], past = [];   // filled by the server; without one, the page still checks layouts
+let api = false, ranking = [], past = [], recent = [];   // filled by the server; without one, the page still checks layouts
 let layout = [], colors = {}, result = null, code = null;
 let view = { x: 0, y: 0, size: 200 };
 let picked = null, held = null, undo = [], playing = 0; // picked is a place in layout
@@ -575,9 +575,14 @@ function lasting(ms) {
   return hours < 1 ? `${Math.max(1, Math.floor(hours * 60))}分` : hours < 48 ? `${Math.floor(hours)}時間` : `${Math.floor(hours / 24)}日`;
 }
 
+const JST = new Intl.DateTimeFormat("ja-JP", {
+  timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
+});
+
 function show(data) {
   ranking = data.ranking;
   past = data.history;
+  recent = data.recent ?? [];
   const open = r => {
     const button = document.createElement("button"), c = document.createElement("canvas");
     const list = P.decode(r.code), keep = colors;
@@ -599,12 +604,16 @@ function show(data) {
     }
     return tr;
   };
-  const day = r => {
-    const when = new Date(r.created_at).toLocaleDateString("ja-JP");
-    return r.post ? Object.assign(document.createElement("a"), { href: r.post, textContent: when, target: "_blank", rel: "noopener nofollow ugc" }) : when;
-  };
+  const linked = (r, when) =>
+    r.post ? Object.assign(document.createElement("a"), { href: r.post, textContent: when, target: "_blank", rel: "noopener nofollow ugc" }) : when;
+  const day = r => linked(r, new Date(r.created_at).toLocaleDateString("ja-JP"));
+  const fill = r => `${P.check(P.decode(r.code), shapes).fill.toFixed(2)}%`;
   $("ranking").replaceChildren(...ranking.map((r, i) => row([String(i + 1)], [open(r)], [r.name],
-    [`${P.check(P.decode(r.code), shapes).fill.toFixed(2)}%`, "wide"], [String(r.entries), "wide"], [day(r)])));
+    [fill(r), "wide"], [String(r.entries), "wide"], [day(r)])));
+  if ($("recent")) { // a page cached from before this table has none
+    $("recent").replaceChildren(...recent.map(r => row([open(r)], [r.name], [fill(r), "wide"], [linked(r, JST.format(r.created_at))])));
+    $("recentBox").hidden = !recent.length;
+  }
   $("past").replaceChildren(...past.map(r => row([open(r)], [r.name], [lasting((r.until ?? Date.now()) - r.created_at) + (r.until ? "" : "〜")])));
   $("nobody").hidden = ranking.length > 0;
   $("rankingTable").hidden = !ranking.length;
